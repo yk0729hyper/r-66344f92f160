@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0f172a">
+<title>ポケカ再販レーダー</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{
+  --bg:#f4f5f7; --card:#fff; --ink:#111827; --sub:#6b7280; --line:#e5e7eb; --head:#0f172a;
+  --sale:#16a34a; --alert:#d97706; --plan:#6366f1; --end:#6b7280; --need:#b91c1c; --needbg:#fef2f2; --chip:#eef0f3;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0b1220; --card:#151d2e; --ink:#e5e7eb; --sub:#9aa4b2; --line:#263043; --head:#0b1220; --needbg:#3a1616; --need:#fca5a5; --chip:#222c40;}
+  .leaflet-tile{filter:brightness(.8) contrast(1.05)}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:1000;background:var(--head);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px}
+.hrow{display:flex;align-items:center;gap:8px}
+h1{font-size:16px;margin:0;flex:1;letter-spacing:.02em}
+#health{font-size:12px;padding:4px 9px;border-radius:999px;background:#1e293b;white-space:nowrap}
+#health.ok::before{content:"●";color:#4ade80;margin-right:5px}
+#health.ng{background:#7f1d1d}
+#health.ng::before{content:"●";color:#fca5a5;margin-right:5px}
+#reload{border:0;background:#1e293b;color:#fff;border-radius:999px;width:34px;height:34px;font-size:16px}
+#reload.spin{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.filters{background:var(--card);border-bottom:1px solid var(--line);padding:6px 0 2px;position:sticky;top:calc(env(safe-area-inset-top) + 50px);z-index:900}
+.frow{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:3px 12px 5px;scrollbar-width:none}
+.frow::-webkit-scrollbar{display:none}
+.flabel{font-size:11px;color:var(--sub);flex:none;width:30px}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 13px;font-size:13px;line-height:1}
+.chip.on{background:var(--head);color:#fff;border-color:var(--head)}
+@media (prefers-color-scheme:dark){.chip.on{background:#e5e7eb;color:#0b1220;border-color:#e5e7eb}}
+.chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+#mapwrap{position:relative}
+#map{height:40vh;min-height:240px;background:#dfe5ec}
+#mapwrap.big #map{height:72vh}
+.mapbtn{position:absolute;right:10px;z-index:800;border:0;border-radius:10px;background:var(--card);color:var(--ink);box-shadow:0 1px 5px rgba(0,0,0,.35);padding:9px 11px;font-size:13px}
+#locate{bottom:54px}#bigger{bottom:10px}
+#count{padding:10px 14px 4px;font-size:13px;color:var(--sub);display:flex;gap:10px;align-items:center}
+#count b{color:var(--ink);font-size:15px}
+#sortbtn{margin-left:auto;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:12px}
+#list{padding:4px 10px 60px;display:flex;flex-direction:column;gap:9px}
+.card{background:var(--card);border-radius:14px;padding:11px 12px 10px 15px;position:relative;box-shadow:0 1px 2px rgba(0,0,0,.06);overflow:hidden}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--k)}
+.card.hl{outline:2px solid var(--k)}
+.top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
+.badge{background:var(--k);color:#fff;border-radius:6px;padding:3px 7px;font-weight:700;font-size:12px}
+.area{background:var(--chip);border-radius:6px;padding:3px 7px}
+.when{margin-left:auto;color:var(--sub);white-space:nowrap}
+.when b{color:var(--ink);font-size:13px}
+.fresh .when b{color:var(--sale)}
+.title{font-size:17px;font-weight:700;margin:7px 0 3px;line-height:1.3}
+.goods{font-size:14px;line-height:1.45}
+.goods .lim{display:inline-block;background:var(--chip);border-radius:6px;padding:1px 7px;font-weight:700;margin-left:4px;font-size:13px}
+.cat{font-size:11px;color:var(--sub);border:1px solid var(--line);border-radius:5px;padding:1px 5px;margin-left:4px}
+.needs{margin-top:8px;display:flex;flex-direction:column;gap:5px}
+.needhead{font-size:11px;color:var(--sub)}
+.need{background:var(--needbg);color:var(--need);border-radius:9px;padding:7px 9px;font-size:13.5px;font-weight:700}
+.need small{display:block;font-weight:400;font-size:12px;margin-top:2px;opacity:.9}
+.prev{font-size:12.5px;color:var(--sub);background:var(--chip);border-radius:9px;padding:7px 9px}
+.infos{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.info{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px}
+.acts{display:flex;gap:7px;margin-top:10px}
+.acts a,.acts button{flex:1;text-align:center;text-decoration:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:9px 4px;font-size:13px;font-weight:600}
+.acts a.go{background:var(--head);color:#fff;border-color:var(--head)}
+@media (prefers-color-scheme:dark){.acts a.go{background:#e5e7eb;color:#0b1220;border-color:#e5e7eb}}
+.raw{display:none;white-space:pre-wrap;font-size:12.5px;color:var(--sub);border-top:1px dashed var(--line);margin-top:9px;padding-top:8px;line-height:1.5}
+.card.open .raw{display:block}
+.empty{text-align:center;color:var(--sub);padding:40px 20px;font-size:14px;line-height:1.7}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.pin span{transform:rotate(45deg);color:#fff;font-size:12px;font-weight:800}
+.pin.fresh{animation:pulse 1.6s ease-out infinite}
+.pin.approx{border-style:dashed}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.6)}100%{box-shadow:0 0 0 16px rgba(22,163,74,0)}}
+.me{width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,.4)}
+.leaflet-popup-content{margin:10px 12px;font-size:13px;line-height:1.45;min-width:190px}
+.pp-t{font-weight:700;font-size:14px}
+.pp-r{border-top:1px solid #e5e7eb;margin-top:6px;padding-top:6px}
+.pp-k{display:inline-block;color:#fff;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:700;margin-right:5px}
+.pp-a{display:inline-block;margin-top:7px;margin-right:10px;font-weight:700}
+footer{font-size:11px;color:var(--sub);text-align:center;padding:0 16px 30px;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1>ポケカ再販レーダー</h1>
+    <span id="health">読み込み中</span>
+    <button id="reload" aria-label="更新">↻</button>
+  </div>
+</header>
+<div class="filters">
+  <div class="frow" id="f-time"><span class="flabel">時間</span></div>
+  <div class="frow" id="f-area"><span class="flabel">地域</span></div>
+  <div class="frow" id="f-kind"><span class="flabel">種類</span></div>
+</div>
+<div id="mapwrap">
+  <div id="map"></div>
+  <button class="mapbtn" id="locate">📍 現在地</button>
+  <button class="mapbtn" id="bigger">⤢ 地図を広げる</button>
+</div>
+<div id="count"></div>
+<div id="list"></div>
+<footer>X に投稿された情報をまとめたものです。在庫や条件は変わるので、店で確かめてください。<br>地図 © OpenStreetMap contributors</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+"use strict";
+const REPO = "yk0729hyper/r-66344f92f160";
+const LOCAL = REPO.startsWith("__") || ["localhost", "127.0.0.1"].includes(location.hostname);
+const KCOL = {sale:"#16a34a", alert:"#d97706", lottery:"#6366f1", reserve:"#6366f1", notice:"#6366f1", online:"#6b7280", end:"#6b7280"};
+const KMARK = {sale:"販", alert:"警", lottery:"抽", reserve:"予", notice:"告", online:"通", end:"終"};
+const TIMES = [[1,"1時間"],[3,"3時間"],[6,"6時間"],[12,"12時間"],[24,"24時間"],[72,"3日"],[0,"すべて"]];
+const AREAS = ["東京23区","東京・多摩","横浜","川崎","神奈川その他","他県","各店","場所不明"];
+const HOME = ["東京23区","東京・多摩","横浜","川崎","神奈川その他"];
+const KINDS = [["sale","販売中",["sale"]],["alert","警戒",["alert"]],["plan","抽選・予約・告知",["lottery","reserve","notice"]],["end","終了・通販",["end","online"]],["etc","ポケカ以外も",[]]];
+const POKE = ["ポケカ","カード(種類不明)","記載なし"];
+
+let F = {hours:6, areas:["東京23区","東京・多摩","横浜","川崎","神奈川その他","各店","場所不明"], kinds:["sale","alert","plan"], near:false};
+try { Object.assign(F, JSON.parse(localStorage.getItem("radarF") || "{}")); } catch(e) {}
+let DATA = {events:[]}, me = null, markers = {}, meMarker = null, firstFit = true;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const saveF = () => localStorage.setItem("radarF", JSON.stringify(F));
+
+function chips(rowId, items, isOn, toggle, dot) {
+  const row = $(rowId);
+  row.querySelectorAll(".chip").forEach(c => c.remove());
+  for (const [val, label] of items) {
+    const b = document.createElement("button");
+    b.className = "chip" + (isOn(val) ? " on" : "");
+    b.innerHTML = (dot && dot(val) ? `<span class="dot" style="background:${dot(val)}"></span>` : "") + esc(label);
+    b.onclick = () => { toggle(val); saveF(); drawFilters(); firstFit = true; render(); };
+    row.appendChild(b);
+  }
+}
+function flip(arr, v) { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); }
+function drawFilters() {
+  chips("f-time", TIMES, v => F.hours === v, v => F.hours = v);
+  chips("f-area", AREAS.map(a => [a, a]), v => F.areas.includes(v), v => flip(F.areas, v));
+  chips("f-kind", KINDS.map(k => [k[0], k[1]]), v => F.kinds.includes(v), v => flip(F.kinds, v),
+        v => ({sale:KCOL.sale, alert:KCOL.alert, plan:KCOL.lottery, end:KCOL.end})[v]);
+}
+
+function evAreas(ev) {
+  if (ev.chainwide || !ev.stores.length) return ["各店"];
+  return ev.stores.map(s => !s.area || s.area === "場所不明" ? "場所不明" : HOME.includes(s.area) ? s.area : "他県");
+}
+function pass(ev, now) {
+  if (F.hours && now - new Date(ev.posted_at) > F.hours * 3600e3) return false;
+  const kg = KINDS.find(k => k[2].includes(ev.kind));
+  if (!kg || !F.kinds.includes(kg[0])) return false;
+  if (!F.kinds.includes("etc") && !POKE.includes(ev.category)) return false;
+  return evAreas(ev).some(a => F.areas.includes(a));
+}
+function ago(d, now) {
+  const m = Math.max(0, Math.round((now - d) / 60000));
+  if (m < 1) return "たった今";
+  if (m < 60) return m + "分前";
+  if (m < 60 * 24) return Math.floor(m / 60) + "時間" + (m % 60 ? (m % 60) + "分" : "") + "前";
+  return Math.floor(m / 1440) + "日前";
+}
+function clock(d, now) {
+  const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return d.toDateString() === now.toDateString() ? hm : (d.getMonth() + 1) + "/" + d.getDate() + " " + hm;
+}
+function km(a, b) {
+  const r = x => x * Math.PI / 180, dl = r(b[0] - a[0]), dn = r(b[1] - a[1]);
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dn / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+function evDist(ev) {
+  if (!me) return Infinity;
+  const ds = ev.stores.filter(s => s.lat != null).map(s => km(me, [s.lat, s.lon]));
+  return ds.length ? Math.min(...ds) : Infinity;
+}
+
+// ---------------------------------------------------------------- 地図
+const map = L.map("map", {zoomControl:false, attributionControl:true}).setView([35.60, 139.60], 10);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+function pinIcon(ev, n, fresh, approx) {
+  return L.divIcon({className:"", iconSize:[30,30], iconAnchor:[15,30], popupAnchor:[0,-28],
+    html:`<div class="pin${fresh ? " fresh" : ""}${approx ? " approx" : ""}" style="background:${KCOL[ev.kind] || "#6b7280"}"><span>${n > 1 ? n : KMARK[ev.kind] || ""}</span></div>`});
+}
+function popupHtml(store, evs, now) {
+  let h = `<div class="pp-t">${esc(store.name)}</div>` + (store.approx ? `<div style="color:#b45309;font-size:11px">※位置はおおよそ(駅や地名の位置)</div>` : "");
+  for (const ev of evs.slice(0, 4)) {
+    const d = new Date(ev.posted_at);
+    const needs = ev.reqs.filter(r => r.type === "need").map(r => r.icon + r.label).join(" ");
+    h += `<div class="pp-r"><span class="pp-k" style="background:${KCOL[ev.kind]}">${esc(ev.kind_label)}</span><b>${clock(d, now)}</b> ・${ago(d, now)}<br>` +
+         esc(ev.products.join("・") || ev.category) + (ev.limit ? " <b>" + esc(ev.limit) + "</b>" : "") +
+         (needs ? `<br><span style="color:#b91c1c;font-weight:700">${esc(needs)}</span>` : "") + `</div>`;
+  }
+  h += `<a class="pp-a" href="${esc(store.gmap)}" target="_blank" rel="noopener">Google マップで開く</a>` +
+       `<a class="pp-a" href="#" data-card="${esc(evs[0].id)}">くわしく</a>`;
+  return h;
+}
+function drawMap(list, now) {
+  layer.clearLayers(); markers = {};
+  const groups = new Map();
+  for (const ev of list) for (const s of ev.stores) {
+    if (s.lat == null) continue;
+    const k = s.lat.toFixed(4) + "," + s.lon.toFixed(4);
+    if (!groups.has(k)) groups.set(k, {store:s, evs:[]});
+    groups.get(k).evs.push(ev);
+  }
+  const pts = [];
+  for (const g of groups.values()) {
+    const top = g.evs[0], fresh = now - new Date(top.posted_at) < 3600e3 && top.kind === "sale";
+    const m = L.marker([g.store.lat, g.store.lon], {icon:pinIcon(top, g.evs.length, fresh, g.store.approx),
+      opacity: Math.max(.5, 1 - (now - new Date(top.posted_at)) / (24 * 3600e3) * .5), zIndexOffset: fresh ? 1000 : 0});
+    m.bindPopup(() => popupHtml(g.store, g.evs, new Date()));
+    m.addTo(layer);
+    for (const ev of g.evs) if (!markers[ev.id]) markers[ev.id] = m;
+    pts.push([g.store.lat, g.store.lon]);
+  }
+  if (firstFit && pts.length) { map.fitBounds(L.latLngBounds(pts).pad(.15), {maxZoom:13}); }
+  if (pts.length || DATA.generated_at) firstFit = false;
+}
+map.on("popupopen", e => {
+  const a = e.popup.getElement().querySelector("[data-card]");
+  if (a) a.onclick = ev => { ev.preventDefault(); focusCard(a.dataset.card); };
+});
+function focusCard(id) {
+  const c = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+  if (!c) return;
+  document.querySelectorAll(".card.hl").forEach(x => x.classList.remove("hl"));
+  c.classList.add("hl", "open");
+  c.scrollIntoView({behavior:"smooth", block:"center"});
+}
+
+// ---------------------------------------------------------------- 一覧
+function cardHtml(ev, now) {
+  const d = new Date(ev.posted_at), fresh = now - d < 3600e3;
+  const needs = ev.reqs.filter(r => r.type === "need"), infos = ev.reqs.filter(r => r.type === "info");
+  const areas = [...new Set(ev.chainwide || !ev.stores.length ? ["各店(店の指定なし)"] : ev.stores.map(s => (s.area || "場所不明") + (s.city ? "・" + s.city : "")))];
+  const dist = evDist(ev);
+  let h = `<div class="card${fresh ? " fresh" : ""}" data-id="${esc(ev.id)}" style="--k:${KCOL[ev.kind] || "#6b7280"}">
+    <div class="top"><span class="badge">${esc(ev.kind_label)}${ev.chainwide ? "・各店" : ""}</span>` +
+    areas.map(a => `<span class="area">${esc(a)}</span>`).join("") +
+    (dist < Infinity ? `<span class="area">📍${dist < 10 ? dist.toFixed(1) : Math.round(dist)}km</span>` : "") +
+    `<span class="when"><b>${clock(d, now)}</b> 投稿・${ago(d, now)}</span></div>
+    <div class="title">${esc(ev.title)}</div>
+    <div class="goods">${esc(ev.products.join("、") || "(商品名の記載なし)")}${ev.limit ? `<span class="lim">${esc(ev.limit)}</span>` : ""}` +
+    (POKE.includes(ev.category) && ev.category !== "ポケカ" ? `<span class="cat">${esc(ev.category)}</span>` : "") +
+    (!POKE.includes(ev.category) ? `<span class="cat">${esc(ev.category)}</span>` : "") +
+    (ev.sale_date ? `<div style="font-size:13px;margin-top:3px">📅 ${esc(ev.sale_date.slice(5).replace("-", "/"))}</div>` : "") + `</div>`;
+  if (needs.length) {
+    h += `<div class="needs"><div class="needhead">必要なもの</div>` +
+      needs.map(r => `<div class="need">${esc(r.icon)} ${esc(r.label)}${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</div>`).join("") + `</div>`;
+  } else if (ev.prev_reqs) {
+    h += `<div class="needs"><div class="needhead">必要なもの(投稿に記載なし)</div><div class="prev">この店の前回(${esc(ev.prev_reqs.date)}): ${esc(ev.prev_reqs.labels.join("、"))}</div></div>`;
+  }
+  if (infos.length) h += `<div class="infos">` + infos.map(r => `<span class="info">${esc(r.icon)} ${esc(r.label)}</span>`).join("") + `</div>`;
+  const s0 = ev.stores[0];
+  h += `<div class="acts">` +
+    (s0 ? `<a class="go" href="${esc(s0.gmap)}" target="_blank" rel="noopener">Google マップ</a>` : "") +
+    (s0 && s0.lat != null ? `<button data-pin="${esc(ev.id)}">地図で見る</button>` : "") +
+    `<a href="${esc(ev.url)}" target="_blank" rel="noopener">元の投稿</a></div>
+    <div class="raw">${esc(ev.text)}\n— @${esc(ev.author)}</div></div>`;
+  return h;
+}
+function render() {
+  const now = new Date();
+  let list = DATA.events.filter(ev => pass(ev, now));
+  if (F.near && me) list = [...list].sort((a, b) => evDist(a) - evDist(b));
+  drawMap(list, now);
+  const pins = list.filter(ev => ev.stores.some(s => s.lat != null)).length;
+  $("count").innerHTML = `<span><b>${list.length}</b> 件</span><span>地図に ${pins} 件</span>` +
+    `<button id="sortbtn">${F.near && me ? "近い順" : "新しい順"} ⇅</button>`;
+  $("sortbtn").onclick = () => { if (!me) return locate(true); F.near = !F.near; saveF(); render(); };
+  $("list").innerHTML = list.length ? list.map(ev => cardHtml(ev, now)).join("") :
+    `<div class="empty">この条件に合う投稿はありません。<br>「時間」を長くするか、地域・種類を増やしてみてください。</div>`;
+}
+$("list").addEventListener("click", e => {
+  const pin = e.target.closest("[data-pin]");
+  if (pin) {
+    const m = markers[pin.dataset.pin];
+    if (m) { $("mapwrap").scrollIntoView({behavior:"smooth", block:"start"}); map.setView(m.getLatLng(), Math.max(map.getZoom(), 15)); m.openPopup(); }
+    return;
+  }
+  if (e.target.closest("a")) return;
+  const c = e.target.closest(".card");
+  if (c) c.classList.toggle("open");
+});
+
+// ---------------------------------------------------------------- データ
+async function getData() {
+  if (LOCAL) return (await fetch("./data.json?" + Date.now())).json();
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/data.json?ref=data`, {headers:{Accept:"application/vnd.github.raw+json"}});
+    if (r.ok) return await r.json();
+  } catch (e) {}
+  const r2 = await fetch(`https://raw.githubusercontent.com/${REPO}/data/data.json`, {cache:"no-cache"});
+  return r2.json();
+}
+function drawHealth() {
+  const el = $("health"), now = new Date();
+  if (!DATA.generated_at) { el.textContent = "データなし"; el.className = "ng"; return; }
+  const gen = new Date(DATA.generated_at), chk = DATA.checked_at ? new Date(DATA.checked_at) : null;
+  const stale = now - gen > 25 * 60e3;          // PC からの更新が 25 分以上来ていない
+  if (stale || !DATA.health || !DATA.health.ok || !chk) {
+    el.className = "ng";
+    el.textContent = "監視が止まっています" + (chk ? "(最後 " + clock(chk, now) + ")" : "");
+    el.title = (DATA.health && DATA.health.problem) || "";
+  } else {
+    el.className = "ok";
+    el.textContent = "監視中・" + clock(chk, now) + " 確認";
+  }
+}
+async function load() {
+  $("reload").classList.add("spin");
+  try { DATA = await getData(); } catch (e) { console.warn(e); }
+  $("reload").classList.remove("spin");
+  drawHealth(); render();
+}
+function locate(thenNear) {
+  if (!navigator.geolocation) return alert("この端末では現在地を使えません");
+  navigator.geolocation.getCurrentPosition(p => {
+    me = [p.coords.latitude, p.coords.longitude];
+    if (meMarker) meMarker.remove();
+    meMarker = L.marker(me, {icon:L.divIcon({className:"", html:'<div class="me"></div>', iconSize:[16,16], iconAnchor:[8,8]}), zIndexOffset:2000}).addTo(map);
+    map.setView(me, Math.max(map.getZoom(), 12));
+    if (thenNear) { F.near = true; saveF(); }
+    render();
+  }, () => alert("現在地を取れませんでした(位置情報の許可を確かめてください)"), {enableHighAccuracy:true, timeout:10000});
+}
+$("locate").onclick = () => locate(false);
+$("bigger").onclick = () => { const big = $("mapwrap").classList.toggle("big"); $("bigger").textContent = big ? "⤡ 地図を戻す" : "⤢ 地図を広げる"; setTimeout(() => map.invalidateSize(), 60); };
+$("reload").onclick = load;
+drawFilters(); load();
+setInterval(() => { if (!document.hidden) load(); }, 75000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
