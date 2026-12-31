@@ -63,6 +63,10 @@ h1{font-size:16px;margin:0;flex:1;letter-spacing:.02em}
 .need{background:var(--needbg);color:var(--need);border-radius:9px;padding:7px 9px;font-size:13.5px;font-weight:700}
 .need small{display:block;font-weight:400;font-size:12px;margin-top:2px;opacity:.9}
 .prev{font-size:12.5px;color:var(--sub);background:var(--chip);border-radius:9px;padding:7px 9px}
+.limits{margin-top:8px;border-left:3px solid #d97706;padding:2px 0 2px 9px}
+.limits .needhead{margin-bottom:3px}
+.limit{font-size:13.5px;font-weight:700;margin:2px 0}
+.limraw{font-size:12px;color:var(--sub);margin:2px 0}
 .infos{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
 .info{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px}
 .acts{display:flex;gap:7px;margin-top:10px}
@@ -193,7 +197,7 @@ function popupHtml(store, evs, now) {
   let h = `<div class="pp-t">${esc(store.name)}</div>` + (store.approx ? `<div style="color:#b45309;font-size:11px">※位置はおおよそ(駅や地名の位置)</div>` : "");
   for (const ev of evs.slice(0, 4)) {
     const d = new Date(ev.posted_at);
-    const needs = ev.reqs.filter(r => r.type === "need").map(r => r.icon + r.label).join(" ");
+    const needs = ev.reqs.filter(r => r.type === "need" || r.type === "limit").map(r => r.icon + r.label).join(" ");
     h += `<div class="pp-r"><span class="pp-k" style="background:${KCOL[ev.kind]}">${esc(ev.kind_label)}</span><b>${clock(d, now)}</b> ・${ago(d, now)}<br>` +
          esc(ev.products.join("・") || ev.category) + (ev.limit ? " <b>" + esc(ev.limit) + "</b>" : "") +
          (needs ? `<br><span style="color:#b91c1c;font-weight:700">${esc(needs)}</span>` : "") + `</div>`;
@@ -257,6 +261,12 @@ function cardHtml(ev, now) {
       needs.map(r => `<div class="need">${esc(r.icon)} ${esc(r.label)}${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</div>`).join("") + `</div>`;
   } else if (ev.prev_reqs) {
     h += `<div class="needs"><div class="needhead">必要なもの(投稿に記載なし)</div><div class="prev">この店の前回(${esc(ev.prev_reqs.date)}): ${esc(ev.prev_reqs.labels.join("、"))}</div></div>`;
+  }
+  const limits = ev.reqs.filter(r => r.type === "limit"), rawLim = ev.restrict_lines || [];
+  if (limits.length || rawLim.length) {
+    h += `<div class="limits"><div class="needhead">販売制限(買える人の条件)</div>` +
+      limits.map(r => `<div class="limit">${esc(r.icon)} ${esc(r.label)}</div>`).join("") +
+      rawLim.map(l => `<div class="limraw">「${esc(l)}」</div>`).join("") + `</div>`;
   }
   if (infos.length) h += `<div class="infos">` + infos.map(r => `<span class="info">${esc(r.icon)} ${esc(r.label)}</span>`).join("") + `</div>`;
   const s0 = ev.stores[0];
